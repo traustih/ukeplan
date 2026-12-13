@@ -114,14 +114,19 @@ nav .cnt{position:absolute;top:4px;left:calc(50% + 8px);background:var(--danger)
 .ed-item .rec{font-size:12px;color:var(--muted)}
 .mini{border:1px solid var(--line);background:var(--bg);border-radius:8px;font-size:12px;padding:3px 8px;cursor:pointer}
 .repeat{display:flex;align-items:center;gap:4px;font-size:13px;color:var(--muted);white-space:nowrap}
+.sdot{width:10px;height:10px;border-radius:50%;display:inline-block;margin-left:8px;vertical-align:middle;background:var(--muted)}
+.sdot.synced{background:#1f9d6b}.sdot.connecting,.sdot.offline{background:#e0a316}.sdot.error{background:var(--danger)}.sdot.nocfg,.sdot.local{background:#9aa4b2}
+.statusline{display:flex;align-items:center;gap:8px;font-size:14px;padding:10px 12px;border-radius:12px;background:var(--bg);word-break:break-word}
+.statusline .sdot{margin:0;flex:none}
+.btn.danger{background:var(--danger);color:#fff}
 .note{font-size:12px;color:var(--muted);text-align:center;margin:18px 0 0}
 </style>
 </head>
 <body>
 <header>
   <div class="top">
-    <h1 id="title">Vikan okkar</h1>
-    <button class="lang" id="langBtn">NO</button>
+    <h1><span id="title">Vikan okkar</span><span class="sdot local" id="sdot"></span></h1>
+    <div style="display:flex;gap:6px"><button class="lang" id="langBtn">NO</button><button class="lang" id="gearBtn" aria-label="Innstillinger">⚙️</button></div>
   </div>
   <div class="weeknav" id="weeknav">
     <button id="prev" aria-label="prev">‹</button>
@@ -151,7 +156,9 @@ nav .cnt{position:absolute;top:4px;left:calc(50% + 8px);background:var(--danger)
 
 <datalist id="dishes"></datalist>
 
+<script src="firebase-config.js"></script>
 <script>
+{
 /* =========================================================
    INNSTILLINGER – endre her
    ========================================================= */
@@ -172,6 +179,7 @@ const DISHES = ['Kyllingpita','Lax','Sweet and sour svín','Baconpasta','Pulled 
  'One-pot pasta','Kjúklingur og risotto','Blómkálssúpa','Mexíkósk kássa','Fiskeburger','Butter chicken',
  'Laxapasta','Gulrótarsúpa','Pestóþorskur, sætar og brokkólí','Fiskekorma','Kjúklingaleggir','Hakk og pasta',
  'Marry me chicken','Godt levert','Restemat','Tæma frystinn','Kjúklingabollur'];
+const FIREBASE_VERSION = '10.12.2';
 
 const T = {
  is:{title:'Vikan okkar',week:'Vika',today:'Í dag',goToday:'Fara á þessa viku',
@@ -184,10 +192,17 @@ const T = {
    mealsTitle:'Kvöldmatur vikunnar',mealsHint:'Skrifaðu beint í reitina – vistast sjálfkrafa. Föstudagur er alltaf pizza.',
    copyLast:'Afrita frá síðustu viku',copied:'Afritað!',
    shopTitle:'Innkaupalisti',shopPh:'Bæta á listann…',add:'Bæta við',clearDone:'Fjarlægja keypt',shopEmpty:'Listinn er tómur 🎉',
-   todoTitle:'Verkefni',todoPh:'Nýtt verkefni…',todoEmpty:'Engin verkefni',who:'Ábyrgð:',noOne:'Enginn',
-   edit:'Breyta',meal:'Kvöldmatur',actPh:'Ný færsla, t.d. Æfing 20:00',repeat:'Vikulega',
-   skip:'Sleppa núna',delAlways:'Eyða alveg',weekly:'↻ vikulega',done:'Lokið',close:'Loka',
-   note:'Gögn vistast í þessum síma. Samstilling milli síma kemur í næsta skrefi.'},
+   todoTitle:'Verkefni',todoPh:'Nýtt verkefni…',todoEmpty:'Engin verkefni',who:'Ábyrgð:',noOne:'Enginn',clearTodo:'Fjarlægja lokið',
+   meal:'Kvöldmatur',actPh:'Ný færsla, t.d. Æfing 20:00',repeat:'Vikulega',
+   skip:'Sleppa núna',delAlways:'Eyða alveg',weekly:'↻ vikulega',done:'Lokið',
+   settings:'Stillingar',
+   st_local:'Aðeins vistað í þessum síma',st_connecting:'Tengist…',st_synced:'Samstillt við fjölskylduna',
+   st_offline:'Ótengt – breytingar sendast þegar netið kemur aftur',st_error:'Villa',st_nocfg:'Firebase er ekki sett upp ennþá (firebase-config.js)',
+   code:'Fjölskyldukóði',connect:'Tengja',newCode:'Búa til nýjan kóða',copy:'Afrita kóða',copiedShort:'Afritað!',disconnect:'Aftengja',
+   codeHelp:'Sami kóði í öllum símum = sama plan. Deildu kóðanum bara innan fjölskyldunnar.',
+   badCode:'Kóðinn þarf að vera minnst 16 stafir (a–z, 0–9 og -)',
+   data:'Gögn',wipe:'Eyða öllum gögnum',wipeSure:'Ertu viss? Ýttu aftur til að eyða öllu',
+   wipeHelp:'Eyðir vikuplani, mat, innkaupalista og verkefnum – hjá allri fjölskyldunni ef samstillt.'},
  no:{title:'Uka vår',week:'Uke',today:'I dag',goToday:'Gå til denne uka',
    days:['Mandag','Tirsdag','Onsdag','Torsdag','Fredag','Lørdag','Søndag'],
    dshort:['Man','Tir','Ons','Tor','Fre','Lør','Søn'],
@@ -198,20 +213,74 @@ const T = {
    mealsTitle:'Ukas middager',mealsHint:'Skriv rett i feltene – lagres automatisk. Fredag er alltid pizza.',
    copyLast:'Kopier fra forrige uke',copied:'Kopiert!',
    shopTitle:'Handleliste',shopPh:'Legg til på lista…',add:'Legg til',clearDone:'Fjern kjøpte',shopEmpty:'Lista er tom 🎉',
-   todoTitle:'Gjøremål',todoPh:'Nytt gjøremål…',todoEmpty:'Ingen gjøremål',who:'Ansvarlig:',noOne:'Ingen',
-   edit:'Rediger',meal:'Middag',actPh:'Ny aktivitet, f.eks. Trening 20:00',repeat:'Hver uke',
-   skip:'Hopp over nå',delAlways:'Slett helt',weekly:'↻ hver uke',done:'Ferdig',close:'Lukk',
-   note:'Data lagres på denne telefonen. Synkronisering mellom telefoner kommer i neste steg.'}
+   todoTitle:'Gjøremål',todoPh:'Nytt gjøremål…',todoEmpty:'Ingen gjøremål',who:'Ansvarlig:',noOne:'Ingen',clearTodo:'Fjern ferdige',
+   meal:'Middag',actPh:'Ny aktivitet, f.eks. Trening 20:00',repeat:'Hver uke',
+   skip:'Hopp over nå',delAlways:'Slett helt',weekly:'↻ hver uke',done:'Ferdig',
+   settings:'Innstillinger',
+   st_local:'Bare lagret på denne telefonen',st_connecting:'Kobler til…',st_synced:'Synkronisert med familien',
+   st_offline:'Frakoblet – endringer sendes når nettet er tilbake',st_error:'Feil',st_nocfg:'Firebase er ikke satt opp ennå (firebase-config.js)',
+   code:'Familiekode',connect:'Koble til',newCode:'Lag ny kode',copy:'Kopier kode',copiedShort:'Kopiert!',disconnect:'Koble fra',
+   codeHelp:'Samme kode på alle telefoner = samme plan. Del koden bare i familien.',
+   badCode:'Koden må være minst 16 tegn (a–z, 0–9 og -)',
+   data:'Data',wipe:'Slett alle data',wipeSure:'Sikker? Trykk igjen for å slette alt',
+   wipeHelp:'Sletter ukeplan, middager, handleliste og gjøremål – for hele familien hvis synkronisert.'}
 };
 
 /* =========================================================
-   LAGRING (localStorage nå – byttes til delt database senere)
+   LAGRING
+   Data ligger i ett tre (R). Alle endringer går gjennom write({sti: verdi}).
+   Lokalt: lagres i localStorage. Med familiekode: sendes også til Firebase.
    ========================================================= */
-const KEY='vikan-okkar-v1';
-let S;
-function load(){ try{ S=JSON.parse(localStorage.getItem(KEY)); }catch(e){ S=null; } if(!S) S=seed(); }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} updateCounts(); }
+const LKEY='vikan-okkar-v2', OLDKEY='vikan-okkar-v1', LANGKEY='vikan-lang', CODEKEY='vikan-kode';
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},
+          set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const EMPTY=()=>({meals:{},acts:{},recurring:{},skips:{},shopping:{},todos:{}});
+const normalize=v=>Object.assign(EMPTY(),v||{});
+
+let R, lang=ls.get(LANGKEY)||'is';
+let remote=null, status='local', statusMsg='';
+
+function loadLocal(){
+  try{R=JSON.parse(ls.get(LKEY))}catch(e){R=null}
+  if(!R){
+    let old=null; try{old=JSON.parse(ls.get(OLDKEY))}catch(e){}
+    if(old&&old.lang&&!ls.get(LANGKEY)) lang=old.lang;
+    R=toRaw(old||seed()); saveLocal();
+  }
+  R=normalize(R);
+}
+function saveLocal(){ ls.set(LKEY,JSON.stringify(R)); }
+
+function applyTo(tree,updates){
+  for(const [p,v] of Object.entries(updates)){
+    const ks=p.split('/'); let o=tree, ok=true;
+    for(let i=0;i<ks.length-1;i++){
+      if(typeof o[ks[i]]!=='object'||o[ks[i]]===null){ if(v===null){ok=false;break;} o[ks[i]]={}; }
+      o=o[ks[i]];
+    }
+    if(!ok) continue;
+    const last=ks[ks.length-1];
+    if(v===null) delete o[last]; else o[last]=v;
+  }
+}
+function write(updates){
+  applyTo(R,updates); saveLocal(); updateCounts();
+  if(remote) remote.update(updates).catch(e=>setStatus('error',e.message));
+}
+
+/* gammelt format (v1) -> tre */
+function toRaw(o){
+  const r=EMPTY(); let ts=Date.now();
+  for(const [k,v] of Object.entries(o.meals||{})) if(v) r.meals[k]=v;
+  for(const [dk,pp] of Object.entries(o.acts||{})) for(const [pid,arr] of Object.entries(pp||{}))
+    for(const it of arr||[]) ((r.acts[dk]??={})[pid]??={})[it.id]={t:it.t,ts:ts++};
+  for(const x of o.recurring||[]) r.recurring[x.id]={pid:x.pid,wd:x.wd,t:x.t};
+  for(const [dk,ids] of Object.entries(o.skips||{})) for(const id of ids||[]) (r.skips[dk]??={})[id]=true;
+  (o.shopping||[]).forEach((x,i)=>r.shopping[x.id]={t:x.t,done:!!x.done,ts:ts-i});
+  (o.todos||[]).forEach((x,i)=>r.todos[x.id]={t:x.t,who:x.who||'',done:!!x.done,ts:ts-i});
+  return r;
+}
 
 /* ---------- datoer ---------- */
 const pad=n=>String(n).padStart(2,'0');
@@ -226,14 +295,13 @@ function seed(){
   const meals={};
   ['Kyllingpita','Laxapasta','Blómkálssúpa','Fiskeburger','','Butter chicken','Restemat'].forEach((v,i)=>{ if(v) meals[key(addDays(m,i))]=v; });
   ['Fiskur í karrí','Gulrótarsúpa og egg','Mexíkósk kássa','Lax og sætar kartöflur','','',''].forEach((v,i)=>{ if(v) meals[key(addDays(m2,i))]=v; });
-  const R=(pid,wd,t)=>({id:uid(),pid,wd,t});
+  const Rc=(pid,wd,t)=>({id:uid(),pid,wd,t});
   return {
-    lang:'is',
     meals,
     acts:{ [key(addDays(m,2))]:{mamma:[{id:uid(),t:'Vakt'}]}, [key(addDays(m,5))]:{pabbi:[{id:uid(),t:'Langur túr'}]} },
-    recurring:[ R('tomas',1,'Æfing 20:00'),R('tomas',3,'Æfing 20:00'),
-      R('aron',1,'Kickbox 20:00'),R('aron',3,'Kickbox 20:00'),R('aron',2,'Gítar 15:40'),
-      R('dagny',1,'Turn 15–17:30'),R('dagny',3,'Turn 17–19'),R('dagny',5,'Turn 9–11') ],
+    recurring:[ Rc('tomas',1,'Æfing 20:00'),Rc('tomas',3,'Æfing 20:00'),
+      Rc('aron',1,'Kickbox 20:00'),Rc('aron',3,'Kickbox 20:00'),Rc('aron',2,'Gítar 15:40'),
+      Rc('dagny',1,'Turn 15–17:30'),Rc('dagny',3,'Turn 17–19'),Rc('dagny',5,'Turn 9–11') ],
     skips:{},
     shopping:[{id:uid(),t:'Mjólk',done:false},{id:uid(),t:'Pizzadeig',done:false},{id:uid(),t:'Bananar',done:true}],
     todos:[{id:uid(),t:'Hringja í rörlegger',who:'pabbi',done:false},{id:uid(),t:'Bóka dekkjaskipti',who:'mamma',done:false},
@@ -241,43 +309,94 @@ function seed(){
   };
 }
 
+/* =========================================================
+   FIREBASE-SYNK
+   ========================================================= */
+const cfg=()=>window.FIREBASE_CONFIG||null;
+const validCode=c=>/^[a-z0-9-]{16,}$/.test(c);
+function newCode(){
+  const a='abcdefghjkmnpqrstuvwxyz23456789', b=new Uint8Array(16);
+  (window.crypto||{getRandomValues:x=>x.map(()=>Math.random()*256|0)}).getRandomValues(b);
+  return [...b].map((n,i)=>(i&&i%4===0?'-':'')+a[n%a.length]).join('');
+}
+async function loadFirebase(){
+  if(window.__firebaseModules) return window.__firebaseModules;   // brukes ved testing
+  const base='https://www.gstatic.com/firebasejs/'+FIREBASE_VERSION+'/';
+  const [app,db]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-database.js')]);
+  return {...app,...db};
+}
+function disconnect(){ if(remote){ try{remote.off()}catch(e){} remote=null; } setStatus(cfg()?'local':'nocfg'); }
+async function connect(code){
+  disconnect();
+  if(!cfg()){ setStatus('nocfg'); return; }
+  setStatus('connecting');
+  try{
+    const F=await loadFirebase();
+    const app=F.getApps().length?F.getApp():F.initializeApp(cfg());
+    const db=F.getDatabase(app);
+    const r=F.ref(db,'familier/'+code);
+    let first=true;
+    const me={update:u=>F.update(r,u),off:()=>{}};
+    remote=me;
+    const off1=F.onValue(r,snap=>{
+      if(remote!==me) return;
+      const v=snap.val();
+      if(first){ first=false;
+        if(v===null){ F.set(r,R).catch(e=>setStatus('error',e.message)); return; } // første telefon laster opp sine data
+      }
+      R=normalize(v); saveLocal(); setStatus('synced'); scheduleRender();
+    },err=>{ if(remote===me) setStatus('error',err.message); });
+    const off2=F.onValue(F.ref(db,'.info/connected'),s=>{
+      if(remote===me&&status!=='error'&&!first) setStatus(s.val()?'synced':'offline');
+    });
+    me.off=()=>{off1();off2();};
+  }catch(e){ setStatus('error',e.message); }
+}
+function setStatus(s,msg=''){
+  status=s; statusMsg=msg;
+  const dot=document.getElementById('sdot'); if(dot) dot.className='sdot '+s;
+  const txt=t('st_'+s)+(msg?': '+msg:'');
+  const sl=document.getElementById('statusLine'); if(sl){ sl.className='statusline '+s; sl.lastChild.textContent=txt; }
+  const n=document.getElementById('note'); if(n) n.textContent=txt;
+}
+
 /* ---------- tilstand ---------- */
-load();
+loadLocal();
 let weekStart=monday(new Date());
-let filter=null;     // person-id eller null
-let view='week';
-let openDay=null;
-const t=k=>T[S.lang][k];
+let filter=null, view='week', openDay=null, sheetMode=null, newTodoWho='', wipeArmed=false;
+const t=k=>T[lang][k];
 const P=id=>PEOPLE.find(p=>p.id===id);
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const list=o=>Object.entries(o||{}).map(([id,x])=>({id,...x}));
 
 function dayItems(dk, wd, pid){
-  const own=((S.acts[dk]||{})[pid]||[]).map(x=>({...x,rec:false}));
-  const skips=S.skips[dk]||[];
-  const rec=S.recurring.filter(r=>r.pid===pid&&r.wd===wd&&!skips.includes(r.id)).map(r=>({id:r.id,t:r.t,rec:true}));
+  const skips=(R.skips[dk])||{};
+  const rec=list(R.recurring).filter(r=>r.pid===pid&&+r.wd===wd&&!skips[r.id]).map(r=>({id:r.id,t:r.t,rec:true}));
+  const own=list((R.acts[dk]||{})[pid]).sort((a,b)=>(a.ts||0)-(b.ts||0)).map(x=>({id:x.id,t:x.t,rec:false}));
   return [...rec,...own];
 }
-function mealFor(dk,wd){ const v=S.meals[dk]; if(v!==undefined && v!=='') return v; return FIXED_MEALS[wd]||''; }
+function mealFor(dk,wd){ const v=R.meals[dk]; return v ? v : (FIXED_MEALS[wd]||''); }
+const shopItems=()=>list(R.shopping).sort((a,b)=>(a.done-b.done)||((b.ts||0)-(a.ts||0)));
+const todoItems=()=>list(R.todos).sort((a,b)=>(a.done-b.done)||((b.ts||0)-(a.ts||0)));
 
 /* ---------- render ---------- */
 function renderHeader(){
-  document.documentElement.lang=S.lang==='is'?'is':'nb';
+  document.documentElement.lang=lang==='is'?'is':'nb';
   document.getElementById('title').textContent=t('title');
   document.title=t('title');
-  document.getElementById('langBtn').textContent=S.lang==='is'?'NO':'IS';
+  document.getElementById('langBtn').textContent=lang==='is'?'NO':'IS';
   const end=addDays(weekStart,6), M=t('months');
   document.getElementById('wkLabel').textContent=t('week')+' '+isoWeek(weekStart);
   document.getElementById('wkRange').textContent=weekStart.getDate()+'. '+M[weekStart.getMonth()]+' – '+end.getDate()+'. '+M[end.getMonth()];
   const tb=document.getElementById('todayBtn');
-  const isThis=key(weekStart)===key(monday(new Date()));
-  tb.textContent=t('goToday'); tb.style.visibility=isThis?'hidden':'visible';
+  tb.textContent=t('goToday'); tb.style.visibility=key(weekStart)===key(monday(new Date()))?'hidden':'visible';
   document.getElementById('weeknav').style.display=(view==='week'||view==='meals')?'flex':'none';
   document.getElementById('people').style.display=(view==='week'||view==='todo')?'flex':'none';
   document.getElementById('people').innerHTML=
     `<div class="chip ${filter?'':'on'}" data-p=""><span class="dot" style="background:var(--muted)">★</span>${t('all')}</div>`+
     PEOPLE.map(p=>`<div class="chip ${filter===p.id?'on':''}" data-p="${p.id}"><span class="dot" style="background:${p.color}">${p.name[0]}</span>${esc(p.name)}</div>`).join('');
   document.querySelectorAll('[data-t]').forEach(el=>el.textContent=t(el.dataset.t));
-  document.getElementById('note').textContent=t('note');
+  setStatus(status,statusMsg);
 }
 
 function renderWeek(){
@@ -303,10 +422,9 @@ function renderWeek(){
 function renderMeals(){
   let rows='';
   for(let i=0;i<7;i++){
-    const d=addDays(weekStart,i), dk=key(d), v=S.meals[dk];
-    const val=(v!==undefined)?v:(FIXED_MEALS[i]||'');
+    const d=addDays(weekStart,i), dk=key(d);
     rows+=`<div class="mealrow"><div class="d">${t('dshort')[i]}<small>${d.getDate()}.${d.getMonth()+1}.</small></div>
-      <input type="text" list="dishes" data-meal="${dk}" value="${esc(val)}" placeholder="${esc(t('themes')[i]||'…')}"></div>`;
+      <input type="text" list="dishes" data-meal="${dk}" value="${esc(mealFor(dk,i))}" placeholder="${esc(t('themes')[i]||'…')}"></div>`;
   }
   document.getElementById('v-meals').innerHTML=`
     <h2>${t('mealsTitle')}</h2><p class="hint">${t('mealsHint')}</p>
@@ -315,22 +433,24 @@ function renderMeals(){
 }
 
 function renderShop(){
-  const items=[...S.shopping].sort((a,b)=>a.done-b.done);
   document.getElementById('v-shop').innerHTML=`
     <h2>${t('shopTitle')}</h2>
     <div class="card">
       <form class="addrow" id="shopForm"><input type="text" id="shopIn" placeholder="${t('shopPh')}" autocomplete="off"><button class="btn">${t('add')}</button></form>
-      <ul class="list" style="margin-top:6px">${items.length?items.map(it=>`
+      <div id="shopBody"></div>
+    </div>`;
+  fillShop();
+}
+function fillShop(){
+  const items=shopItems(), el=document.getElementById('shopBody'); if(!el) return;
+  el.innerHTML=`<ul class="list" style="margin-top:6px">${items.length?items.map(it=>`
         <li class="item ${it.done?'done':''}"><button class="check" data-shop="${it.id}">${it.done?'✓':''}</button>
         <span class="txt">${esc(it.t)}</span><button class="x" data-shopdel="${it.id}">✕</button></li>`).join('')
         :`<li class="item"><span class="empty">${t('shopEmpty')}</span></li>`}</ul>
-      ${S.shopping.some(x=>x.done)?`<div class="row-actions"><button class="btn ghost small" id="clearShop">${t('clearDone')}</button></div>`:''}
-    </div>`;
+      ${items.some(x=>x.done)?`<div class="row-actions"><button class="btn ghost small" id="clearShop">${t('clearDone')}</button></div>`:''}`;
 }
 
-let newTodoWho='';
 function renderTodo(){
-  const items=S.todos.filter(x=>!filter||x.who===filter).sort((a,b)=>a.done-b.done);
   const who=newTodoWho||filter;
   document.getElementById('v-todo').innerHTML=`
     <h2>${t('todoTitle')}</h2>
@@ -339,35 +459,61 @@ function renderTodo(){
       <div class="pickwho"><span class="hint" style="margin:4px 2px 0">${t('who')}</span>
         ${PEOPLE.map(p=>`<div class="chip ${who===p.id?'on':''}" data-who="${p.id}"><span class="dot" style="background:${p.color}">${p.name[0]}</span>${esc(p.name)}</div>`).join('')}
       </div>
-      <ul class="list" style="margin-top:8px">${items.length?items.map(it=>{const p=P(it.who);return `
+      <div id="todoBody"></div>
+    </div>`;
+  fillTodo();
+}
+function fillTodo(){
+  const items=todoItems().filter(x=>!filter||x.who===filter), el=document.getElementById('todoBody'); if(!el) return;
+  el.innerHTML=`<ul class="list" style="margin-top:8px">${items.length?items.map(it=>{const p=P(it.who);return `
         <li class="item ${it.done?'done':''}"><button class="check" data-todo="${it.id}">${it.done?'✓':''}</button>
         <span class="txt">${esc(it.t)}</span>
         <span class="whotag" style="background:${p?p.color:'var(--muted)'}">${p?esc(p.name):t('noOne')}</span>
         <button class="x" data-tododel="${it.id}">✕</button></li>`}).join('')
         :`<li class="item"><span class="empty">${t('todoEmpty')}</span></li>`}</ul>
-      ${items.some(x=>x.done)?`<div class="row-actions"><button class="btn ghost small" id="clearTodo">${t('clearDone')}</button></div>`:''}
-    </div>`;
+      ${items.some(x=>x.done)?`<div class="row-actions"><button class="btn ghost small" id="clearTodo">${t('clearTodo')}</button></div>`:''}`;
 }
 
 function renderSheet(){
-  if(openDay===null) return;
+  const el=document.getElementById('sheet');
+  if(sheetMode==='settings'){ el.innerHTML=settingsHTML(); setStatus(status,statusMsg); return; }
+  if(sheetMode!=='day') return;
   const i=openDay, d=addDays(weekStart,i), dk=key(d);
-  const v=S.meals[dk], val=(v!==undefined)?v:(FIXED_MEALS[i]||'');
   let h=`<div class="grab"></div><h3>${t('days')[i]} ${d.getDate()}. ${t('months')[d.getMonth()]}<button class="btn small" id="closeSheet">${t('done')}</button></h3>
     <label class="hint">🍽️ ${t('meal')}</label>
-    <input type="text" list="dishes" data-meal="${dk}" value="${esc(val)}" placeholder="${esc(t('themes')[i]||'…')}">`;
+    <input type="text" list="dishes" data-meal="${dk}" value="${esc(mealFor(dk,i))}" placeholder="${esc(t('themes')[i]||'…')}">`;
   PEOPLE.forEach(p=>{
-    const items=dayItems(dk,i,p.id);
     h+=`<div class="sec"><div class="name"><i style="background:${p.color}"></i>${esc(p.name)}</div>
-      ${items.map(it=>`<div class="ed-item"><span class="txt">${esc(it.t)} ${it.rec?`<span class="rec">${t('weekly')}</span>`:''}</span>
-        ${it.rec?`<button class="mini" data-skip="${it.id}">${t('skip')}</button><button class="mini" data-recdel="${it.id}">${t('delAlways')}</button>`
-                :`<button class="x" data-actdel="${p.id}|${it.id}">✕</button>`}</div>`).join('')}
+      <div id="ed-${p.id}">${edItems(dk,i,p.id)}</div>
       <form class="addrow" data-addact="${p.id}" style="margin-top:4px">
         <input type="text" placeholder="${t('actPh')}" autocomplete="off">
         <label class="repeat"><input type="checkbox"> ${t('repeat')}</label>
         <button class="btn small">+</button></form></div>`;
   });
-  document.getElementById('sheet').innerHTML=h;
+  el.innerHTML=h;
+}
+
+function edItems(dk,i,pid){
+  return dayItems(dk,i,pid).map(it=>`<div class="ed-item"><span class="txt">${esc(it.t)} ${it.rec?`<span class="rec">${t('weekly')}</span>`:''}</span>
+    ${it.rec?`<button class="mini" data-skip="${it.id}">${t('skip')}</button><button class="mini" data-recdel="${it.id}">${t('delAlways')}</button>`
+            :`<button class="x" data-actdel="${pid}|${it.id}">✕</button>`}</div>`).join('');
+}
+function settingsHTML(){
+  const code=ls.get(CODEKEY)||'';
+  return `<div class="grab"></div><h3>⚙️ ${t('settings')}<button class="btn small" id="closeSheet">${t('done')}</button></h3>
+    <div class="statusline ${status}" id="statusLine"><span class="sdot ${status}"></span><span></span></div>
+    ${cfg()?`
+    <div class="sec"><div class="name">🔑 ${t('code')}</div>
+      <form class="addrow" id="codeForm"><input type="text" id="codeIn" value="${esc(code)}" placeholder="xxxx-xxxx-xxxx-xxxx"
+        autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"><button class="btn">${t('connect')}</button></form>
+      <p class="hint" id="codeMsg" style="margin-top:6px">${t('codeHelp')}</p>
+      <div class="row-actions" style="justify-content:flex-start;flex-wrap:wrap">
+        <button class="btn ghost small" id="newCode">${t('newCode')}</button>
+        ${code?`<button class="btn ghost small" id="copyCode">${t('copy')}</button><button class="btn ghost small" id="disconnectBtn">${t('disconnect')}</button>`:''}
+      </div></div>`:''}
+    <div class="sec"><div class="name">🗂️ ${t('data')}</div>
+      <p class="hint">${t('wipeHelp')}</p>
+      <button class="btn ghost small ${wipeArmed?'danger':''}" id="wipe">${wipeArmed?t('wipeSure'):t('wipe')}</button></div>`;
 }
 
 function render(){
@@ -378,14 +524,35 @@ function render(){
   updateCounts();
 }
 function updateCounts(){
-  const s=S.shopping.filter(x=>!x.done).length, td=S.todos.filter(x=>!x.done).length;
+  const s=list(R.shopping).filter(x=>!x.done).length, td=list(R.todos).filter(x=>!x.done).length;
   const a=document.getElementById('cShop'), b=document.getElementById('cTodo');
   a.hidden=!s; a.textContent=s; b.hidden=!td; b.textContent=td;
 }
+/* Endringer fra andre telefoner: oppdater bare listene, aldri feltet man skriver i */
+function syncMealInput(inp){
+  if(inp===document.activeElement) return;
+  const dk=inp.dataset.meal, [y,m,d]=dk.split('-').map(Number), wd=(new Date(y,m-1,d).getDay()+6)%7;
+  inp.value=mealFor(dk,wd);
+}
+function scheduleRender(){
+  updateCounts();
+  if(view==='week') renderWeek();
+  else if(view==='shop') fillShop();
+  else if(view==='todo') fillTodo();
+  else if(view==='meals') document.querySelectorAll('#v-meals input[data-meal]').forEach(syncMealInput);
+  if(sheetMode==='day'){
+    const dk=curDay();
+    document.querySelectorAll('#sheet input[data-meal]').forEach(syncMealInput);
+    PEOPLE.forEach(p=>{ const el=document.getElementById('ed-'+p.id); if(el) el.innerHTML=edItems(dk,openDay,p.id); });
+  }
+}
 
 /* ---------- hendelser ---------- */
-function openSheet(i){ openDay=i; renderSheet(); document.getElementById('sheet').classList.add('on'); document.getElementById('backdrop').classList.add('on'); }
-function closeSheet(){ openDay=null; document.getElementById('sheet').classList.remove('on'); document.getElementById('backdrop').classList.remove('on'); render(); }
+function openSheet(mode,i=null){ sheetMode=mode; openDay=i; wipeArmed=false; renderSheet();
+  document.getElementById('sheet').classList.add('on'); document.getElementById('backdrop').classList.add('on'); }
+function closeSheet(){ sheetMode=null; openDay=null; document.getElementById('sheet').classList.remove('on');
+  document.getElementById('backdrop').classList.remove('on'); render(); }
+const curDay=()=>key(addDays(weekStart,openDay));
 
 document.addEventListener('click',e=>{
   const el=e.target.closest('button,[data-p],[data-who],[data-day]'); if(!el) return;
@@ -393,48 +560,69 @@ document.addEventListener('click',e=>{
   if(el.id==='prev'){ weekStart=addDays(weekStart,-7); render(); }
   else if(el.id==='next'){ weekStart=addDays(weekStart,7); render(); }
   else if(el.id==='todayBtn'){ weekStart=monday(new Date()); render(); }
-  else if(el.id==='langBtn'){ S.lang=S.lang==='is'?'no':'is'; save(); render(); }
+  else if(el.id==='langBtn'){ lang=lang==='is'?'no':'is'; ls.set(LANGKEY,lang); render(); if(sheetMode) renderSheet(); }
+  else if(el.id==='gearBtn'){ openSheet('settings'); }
   else if(ds.v){ view=ds.v; render(); window.scrollTo(0,0); }
   else if(ds.p!==undefined){ filter=ds.p||null; render(); }
   else if(ds.who){ newTodoWho=(newTodoWho===ds.who)?'':ds.who; render(); }
-  else if(ds.day!==undefined){ openSheet(+ds.day); }
+  else if(ds.day!==undefined){ openSheet('day',+ds.day); }
   else if(el.id==='closeSheet'){ closeSheet(); }
-  else if(ds.shop){ const it=S.shopping.find(x=>x.id===ds.shop); it.done=!it.done; save(); render(); }
-  else if(ds.shopdel){ S.shopping=S.shopping.filter(x=>x.id!==ds.shopdel); save(); render(); }
-  else if(el.id==='clearShop'){ S.shopping=S.shopping.filter(x=>!x.done); save(); render(); }
-  else if(ds.todo){ const it=S.todos.find(x=>x.id===ds.todo); it.done=!it.done; save(); render(); }
-  else if(ds.tododel){ S.todos=S.todos.filter(x=>x.id!==ds.tododel); save(); render(); }
-  else if(el.id==='clearTodo'){ S.todos=S.todos.filter(x=>!x.done||(filter&&x.who!==filter)); save(); render(); }
+  else if(ds.shop){ const it=R.shopping[ds.shop]; if(it){ write({[`shopping/${ds.shop}/done`]:!it.done}); render(); } }
+  else if(ds.shopdel){ write({[`shopping/${ds.shopdel}`]:null}); render(); }
+  else if(el.id==='clearShop'){ const u={}; list(R.shopping).filter(x=>x.done).forEach(x=>u['shopping/'+x.id]=null); write(u); render(); }
+  else if(ds.todo){ const it=R.todos[ds.todo]; if(it){ write({[`todos/${ds.todo}/done`]:!it.done}); render(); } }
+  else if(ds.tododel){ write({[`todos/${ds.tododel}`]:null}); render(); }
+  else if(el.id==='clearTodo'){ const u={}; list(R.todos).filter(x=>x.done&&(!filter||x.who===filter)).forEach(x=>u['todos/'+x.id]=null); write(u); render(); }
   else if(el.id==='copyLast'){
-    for(let i=0;i<7;i++){ const src=S.meals[key(addDays(weekStart,i-7))]; if(src) S.meals[key(addDays(weekStart,i))]=src; }
-    save(); render(); const b=document.getElementById('copyLast'); b.textContent=t('copied');
+    const u={}; for(let i=0;i<7;i++){ const src=R.meals[key(addDays(weekStart,i-7))]; if(src) u['meals/'+key(addDays(weekStart,i))]=src; }
+    write(u); render(); document.getElementById('copyLast').textContent=t('copied');
   }
-  else if(ds.skip){ const dk=key(addDays(weekStart,openDay)); (S.skips[dk]=S.skips[dk]||[]).push(ds.skip); save(); renderSheet(); }
-  else if(ds.recdel){ S.recurring=S.recurring.filter(r=>r.id!==ds.recdel); save(); renderSheet(); }
-  else if(ds.actdel){ const [pid,id]=ds.actdel.split('|'), dk=key(addDays(weekStart,openDay));
-    S.acts[dk][pid]=S.acts[dk][pid].filter(x=>x.id!==id); save(); renderSheet(); }
+  else if(ds.skip){ write({[`skips/${curDay()}/${ds.skip}`]:true}); renderSheet(); }
+  else if(ds.recdel){ write({[`recurring/${ds.recdel}`]:null}); renderSheet(); }
+  else if(ds.actdel){ const [pid,id]=ds.actdel.split('|'); write({[`acts/${curDay()}/${pid}/${id}`]:null}); renderSheet(); }
+  else if(el.id==='newCode'){ document.getElementById('codeIn').value=newCode(); }
+  else if(el.id==='copyCode'){ const c=ls.get(CODEKEY)||''; try{ navigator.clipboard.writeText(c).then(()=>{el.textContent=t('copiedShort')},()=>{}); }catch(err){} }
+  else if(el.id==='disconnectBtn'){ ls.set(CODEKEY,null); disconnect(); renderSheet(); }
+  else if(el.id==='wipe'){
+    if(!wipeArmed){ wipeArmed=true; renderSheet(); return; }
+    wipeArmed=false; write({meals:null,acts:null,recurring:null,skips:null,shopping:null,todos:null}); R=normalize(R); renderSheet(); render();
+  }
 });
 document.getElementById('backdrop').addEventListener('click',closeSheet);
 
-document.addEventListener('input',e=>{
-  const dk=e.target.dataset&&e.target.dataset.meal; if(!dk) return;
-  S.meals[dk]=e.target.value.trim(); save();
-});
+/* middag: lagre mens man skriver (litt forsinket) og straks når feltet forlates */
+const mealTimers={};
+function saveMeal(inp){ const dk=inp.dataset.meal, v=inp.value.trim(); clearTimeout(mealTimers[dk]);
+  if((R.meals[dk]||'')!==v) write({['meals/'+dk]:v||null}); }
+document.addEventListener('input',e=>{ const inp=e.target; if(!inp.dataset||!inp.dataset.meal) return;
+  clearTimeout(mealTimers[inp.dataset.meal]); mealTimers[inp.dataset.meal]=setTimeout(()=>saveMeal(inp),600); });
+document.addEventListener('change',e=>{ if(e.target.dataset&&e.target.dataset.meal) saveMeal(e.target); });
+
 document.addEventListener('submit',e=>{
   e.preventDefault(); const f=e.target;
   if(f.id==='shopForm'){ const v=f.querySelector('input').value.trim(); if(!v) return;
-    S.shopping.unshift({id:uid(),t:v,done:false}); save(); render(); document.getElementById('shopIn').focus(); }
+    write({['shopping/'+uid()]:{t:v,done:false,ts:Date.now()}}); f.querySelector('input').value=''; fillShop(); }
   else if(f.id==='todoForm'){ const v=f.querySelector('input').value.trim(); if(!v) return;
-    S.todos.unshift({id:uid(),t:v,who:newTodoWho||filter||'',done:false}); save(); render(); document.getElementById('todoIn').focus(); }
+    write({['todos/'+uid()]:{t:v,who:newTodoWho||filter||'',done:false,ts:Date.now()}}); f.querySelector('input').value=''; fillTodo(); }
+  else if(f.id==='codeForm'){
+    const c=document.getElementById('codeIn').value.trim().toLowerCase();
+    if(!validCode(c)){ const m=document.getElementById('codeMsg'); m.textContent=t('badCode'); m.style.color='var(--danger)'; return; }
+    ls.set(CODEKEY,c); document.getElementById('codeIn').blur(); connect(c).then(renderSheet); renderSheet();
+  }
   else if(f.dataset.addact){ const pid=f.dataset.addact, inp=f.querySelector('input[type=text]'), v=inp.value.trim(); if(!v) return;
-    const rep=f.querySelector('input[type=checkbox]').checked;
-    if(rep) S.recurring.push({id:uid(),pid,wd:openDay,t:v});
-    else { const dk=key(addDays(weekStart,openDay)); S.acts[dk]=S.acts[dk]||{}; (S.acts[dk][pid]=S.acts[dk][pid]||[]).push({id:uid(),t:v}); }
-    save(); renderSheet(); const again=document.querySelector(`form[data-addact="${pid}"] input[type=text]`); again&&again.focus(); }
+    const rep=f.querySelector('input[type=checkbox]').checked, id=uid();
+    if(rep) write({['recurring/'+id]:{pid,wd:openDay,t:v}});
+    else write({[`acts/${curDay()}/${pid}/${id}`]:{t:v,ts:Date.now()}});
+    inp.value=''; document.getElementById('ed-'+pid).innerHTML=edItems(curDay(),openDay,pid); }
 });
 
 document.getElementById('dishes').innerHTML=DISHES.map(d=>`<option value="${esc(d)}">`).join('');
+status=cfg()?'local':'nocfg';
 render();
+const savedCode=ls.get(CODEKEY);
+if(cfg()&&savedCode&&validCode(savedCode)) connect(savedCode);
+}
 </script>
+
 </body>
 </html>
